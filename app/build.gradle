@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+android {
+    namespace 'com.borjaurbis.ramiro'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.borjaurbis.ramiro'
+        minSdk 29
+        targetSdk 36
+        versionCode run
+        versionName "1.0.$run"
+    }
+    // Clave fija para que cada versión se instale encima de la anterior. No sirve para la Play Store.
+    signingConfigs { fija { storeFile file('ramiro.jks'); storePassword 'ramiro'; keyAlias 'ramiro'; keyPassword 'ramiro' } }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.fija } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}
