@@ -61,7 +61,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 let hold,rec,mic,cv,out,url,pressed=false;
 function show(blob,ext){out=new File([blob],`ramiro-${Date.now()}.${ext}`,{type:blob.type.split(';')[0]});url=URL.createObjectURL(out);
   const el=document.createElement(blob.type.startsWith('video')?'video':'img');el.src=url;if(el.tagName==='VIDEO'){el.controls=el.loop=el.playsInline=true}
-  $('media').replaceChildren(el);$('result').hidden=false}
+  $('media').replaceChildren(el);$('result').hidden=false;console.log('RAMIRO_RESULTADO '+ext+' '+blob.size+' '+blob.type)}
 async function startRec(){
   $('shot').classList.add('rec');
   try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch{mic=null}
