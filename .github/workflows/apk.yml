@@ -1,43 +1,26 @@
-name: APK
-on:
-  push: { branches: [main] }
-  workflow_dispatch:
-permissions: { contents: write }
-concurrency: { group: apk, cancel-in-progress: true }
+name: Diagnóstico instalación
+on: { push: { branches: [diagnostico-gpu] } }
+permissions: { contents: read }
 jobs:
-  apk:
+  instalar:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.14.3' }
-      - name: Compilar
-        run: gradle :app:assembleRelease :app:assembleDebug --no-daemon && cp app/build/outputs/apk/release/app-release.apk Ramiro.apk
-      - name: Activar KVM
+      - name: Instalar en Android 17
         run: |
-          pip install --break-system-packages -q pillow scikit-image websocket-client
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Probar en Android 16
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
-          script: python3 ci/prueba.py Ramiro.apk app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: capturas, path: capturas }
-      - name: Publicar
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: Ramiro 1.0.${{ github.run_number }}
-          body: Descarga **Ramiro.apk** desde el móvil y ábrelo para instalarlo.
-          files: Ramiro.apk
-          make_latest: true
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          yes | sdkmanager --update >/dev/null 2>&1 || true
+          L=$(sdkmanager --list --channel=0 2>/dev/null | grep -oE 'system-images;android-3[7-9][^ ;]*;google_apis[^ ;]*;x86_64' | sort -u); echo "IMAGENES $L"
+          I=$(echo "$L" | grep -v playstore | head -1); echo "USO $I"
+          yes | sdkmanager emulator platform-tools "$I" >/dev/null
+          echo no | avdmanager create avd -n t -k "$I" -d pixel_6 --force
+          (emulator -avd t -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim > emu.log 2>&1 &)
+          timeout 400 adb wait-for-device; timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'; sleep 15
+          echo "ANDROID $(adb shell getprop ro.build.version.release) $(adb shell getprop ro.build.version.sdk)"
+          for r in ramiro-urbis/releases/latest/download/Ramiro.apk treadmill-urbis/releases/latest/download/TreadmillUrbis.apk; do
+            f=$(basename $r); curl -sSLO https://github.com/BorjaUrbis/$r; adb logcat -c
+            echo "RESULTADO $f: $(adb install -r $f 2>&1 | tail -3 | tr '\n' ' ')"
+            adb logcat -d | grep -iE 'PackageParser|ParsingPackage|PackageInstaller|INSTALL_|Failed to parse' | tail -15
+          done
