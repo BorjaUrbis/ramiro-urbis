@@ -11,7 +11,7 @@ def foto(n):
 def log(): return adb('logcat', '-d', ok=True)
 def fin(m):
     foto('fallo'); ver('fallo'); open('capturas/logcat.txt', 'w').write(log())
-    print('\n'.join(l for l in log().splitlines() if re.search('chromium|RAMIRO|AndroidRuntime|FATAL', l))[-6000:]); sys.exit('FALLO: ' + m)
+    print('\n'.join(l for l in log().splitlines() if re.search('chromium|RAMIRO|AndroidRuntime|FATAL|MediaCodec|AudioRecord', l) and not re.search('GL ERROR|GL_INVALID', l))[-12000:]); sys.exit('FALLO: ' + m)
 def espera(f, t, m):
     for _ in range(t):
         r = f()
@@ -32,7 +32,7 @@ adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confi
 W, H = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1]); K = int(re.findall(r'\d+', adb('shell', 'wm', 'density'))[-1]) / 160
 espera(lambda: re.search(r'RAMIRO_LISTO.*', log()), 150, 'la cámara o el detector no arrancan')
 print(re.search(r'RAMIRO_LISTO[^"]*', log()).group()); time.sleep(5); foto('1-camara'); ver('1-camara')
-for n, ms, ext, car in ((2, 60, 'jpg', 'Pictures'), (3, 6000, 'mp4', 'Movies')):
+for n, ms, ext, car in ((2, 60, 'jpg', 'Pictures'), (3, 8000, 'mp4', 'Movies')):
     toca(0, 63, ms)
     print(espera(lambda: re.search(r'RAMIRO_RESULTADO (%s|webm)[^"]*' % ext, log()), 40, f'no sale el resultado ({ext})').group())
     time.sleep(3); foto(f'{n}-{ext}'); ver(f'{n}-{ext}'); toca(56, 44)

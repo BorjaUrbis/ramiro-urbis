@@ -3,6 +3,7 @@ frame.width=view.width;frame.height=view.height;
 let P={...DEFAULTS},on=true,amount=1,facing='user',stream,photo=null,running=false,L=null,raw=null,last=0,render,mesh,lostAt=0;
 try{const s=JSON.parse(localStorage.q||'{}');Object.assign(P,s.P)}catch{}
 const save=()=>{try{localStorage.q=JSON.stringify({P})}catch{}};
+let noticeUntil=0;const notice=t=>{tip(t);noticeUntil=performance.now()+3000};   // aviso que el bucle no pisa
 const tip=t=>{if($('tip').textContent!==t)$('tip').textContent=t};
 const setOn=v=>{on=v;$('onoff').textContent='Efecto: '+(v?'sí':'no')};
 
@@ -46,7 +47,7 @@ async function loop(){
       else{await new Promise(r=>setTimeout(r,60));continue}
       await mesh.send({image:frame});track();const now=performance.now(),dt=Math.min(100,now-last);last=now;
       amount+=((on?1:0)-amount)*(1-Math.exp(-dt/70));render(frame,L,P,amount);fails=0;if(!window.ok){window.ok=1;console.log('RAMIRO_LISTO '+cam.videoWidth+'x'+cam.videoHeight)}
-      tip(L?'':'Busca tu cara');
+      if(performance.now()>noticeUntil)tip(L?'':'Busca tu cara');
     }catch(e){console.error(e);if(++fails>10){running=false;tip('Error: '+e.message);return}}
     await new Promise(r=>document.hidden?setTimeout(r,300):requestAnimationFrame(r));
   }
@@ -58,22 +59,29 @@ $('go2').onclick=()=>$('file').click();$('pick').onclick=()=>{if(photo&&stream){
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const b=await createImageBitmap(f);await init();photo=b;L=null;setOn(true);$('start').hidden=true;$('pick').textContent=stream?'Cámara':'Otra foto';loop()}catch(x){fail(x)}};
 
 // foto (toque) y vídeo (mantener pulsado)
-let hold,rec,mic,cv,out,url,pressed=false;
+let hold,rec,mic,cv,out,url,pressed=false,starting=false;
 function show(blob,ext){out=new File([blob],`ramiro-${Date.now()}.${ext}`,{type:blob.type.split(';')[0]});url=URL.createObjectURL(out);
   const el=document.createElement(blob.type.startsWith('video')?'video':'img');el.src=url;if(el.tagName==='VIDEO'){el.controls=el.loop=el.playsInline=true}
   $('media').replaceChildren(el);$('result').hidden=false;console.log('RAMIRO_RESULTADO '+ext+' '+blob.size+' '+blob.type)}
+// El micrófono puede tardar o no contestar: a los 1,5 s se graba sin sonido en vez de no grabar
+function getMic(){let late=false;const m=navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{if(late)s.getTracks().forEach(t=>t.stop());return s});
+  return Promise.race([m,new Promise(r=>setTimeout(()=>{late=true;r(null)},1500))]).catch(e=>{console.log('RAMIRO_MIC '+e.name);return null})}
 async function startRec(){
-  $('shot').classList.add('rec');
-  try{mic=await navigator.mediaDevices.getUserMedia({audio:true})}catch{mic=null}
-  if(!pressed)return endRec();
-  try{cv=view.captureStream(30);mic?.getAudioTracks().forEach(t=>cv.addTrack(t));
+  if(starting||rec)return;starting=true;
+  try{mic=await getMic();console.log('RAMIRO_GRABA micro='+!!mic+' pulsado='+pressed);
+  if(!pressed){endRec();notice('Mantén pulsado hasta que se ponga rojo');return}
+  cv=view.captureStream(30);mic?.getAudioTracks().forEach(t=>cv.addTrack(t));
   const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1.42E01F,opus','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[];
   rec=new MediaRecorder(cv,{mimeType:type,videoBitsPerSecond:8e6});rec.ondataavailable=e=>e.data.size&&parts.push(e.data);
-  rec.onstop=()=>{const t=rec.mimeType||type;rec=null;endRec();show(new Blob(parts,{type:t}),t.includes('mp4')?'mp4':'webm')};rec.start(500)}catch(e){rec=null;endRec();tip('No se pudo grabar')}
+  rec.onstart=()=>{$('shot').classList.add('rec');console.log('RAMIRO_GRABANDO '+rec?.mimeType)};
+  rec.onerror=e=>console.log('RAMIRO_ERROR grabadora '+e.error?.name+' '+e.error?.message);
+  rec.onstop=()=>{const t=rec.mimeType||type;rec=null;endRec();if(!parts.length){console.log('RAMIRO_ERROR vídeo vacío '+t);notice('No se pudo grabar');return}
+    show(new Blob(parts,{type:t}),t.includes('mp4')?'mp4':'webm')};rec.start(500)}
+  catch(e){console.log('RAMIRO_ERROR grabar '+e.name+' '+e.message);rec=null;endRec();notice('No se pudo grabar')}finally{starting=false}
 }
 function endRec(){$('shot').classList.remove('rec');mic?.getTracks().forEach(t=>t.stop());mic=null;cv?.getTracks().forEach(t=>t.stop());cv=null}
 $('shot').onpointerdown=e=>{e.preventDefault();$('shot').setPointerCapture(e.pointerId);pressed=true;hold=setTimeout(()=>{hold=null;startRec()},350)};
-$('shot').onpointerup=$('shot').onpointercancel=()=>{if(!pressed)return;pressed=false;if(hold){clearTimeout(hold);hold=null;view.toBlob(b=>show(b,'jpg'),'image/jpeg',.94)}else if(rec)rec.stop()};
+$('shot').onpointerup=$('shot').onpointercancel=e=>{if(!pressed)return;pressed=false;console.log('RAMIRO_SUELTA '+e.type);if(hold){clearTimeout(hold);hold=null;view.toBlob(b=>show(b,'jpg'),'image/jpeg',.94)}else if(rec)rec.stop()};
 $('shot').oncontextmenu=e=>e.preventDefault();
 $('back').onclick=()=>{$('result').hidden=true;$('media').replaceChildren();URL.revokeObjectURL(url)};
 $('share').onclick=async()=>{
