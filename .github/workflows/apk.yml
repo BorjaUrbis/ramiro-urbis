@@ -15,10 +15,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - name: Compilar
-        run: gradle :app:assembleRelease --no-daemon && cp app/build/outputs/apk/release/app-release.apk Ramiro.apk
+        run: gradle :app:assembleRelease :app:assembleDebug --no-daemon && cp app/build/outputs/apk/release/app-release.apk Ramiro.apk
       - name: Activar KVM
         run: |
-          pip install --break-system-packages -q pillow
+          pip install --break-system-packages -q pillow scikit-image websocket-client
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Probar en Android 16
@@ -29,7 +29,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
-          script: python3 ci/prueba.py Ramiro.apk
+          script: python3 ci/prueba.py Ramiro.apk app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: capturas, path: capturas }

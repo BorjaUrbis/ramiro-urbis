@@ -28,7 +28,7 @@ def toca(dx, dy, ms=60):
     x, y = str(int(W / 2 + dx * K)), str(int(H - dy * K)); adb('shell', 'input', 'swipe', x, y, x, y, str(ms))
 print(adb('install', '-r', sys.argv[1]))
 for p in ('CAMERA', 'RECORD_AUDIO'): adb('shell', 'pm', 'grant', PK, 'android.permission.' + p)
-adb('logcat', '-c', ok=True); adb('shell', 'am', 'start', '-W', '-n', PK + '/.MainActivity')
+adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed'); adb('logcat', '-c', ok=True); adb('shell', 'am', 'start', '-W', '-n', PK + '/.MainActivity')
 W, H = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1]); K = int(re.findall(r'\d+', adb('shell', 'wm', 'density'))[-1]) / 160
 espera(lambda: re.search(r'RAMIRO_LISTO.*', log()), 150, 'la cámara o el detector no arrancan')
 print(re.search(r'RAMIRO_LISTO[^"]*', log()).group()); time.sleep(5); foto('1-camara'); ver('1-camara')
@@ -41,4 +41,27 @@ for n, ms, ext, car in ((2, 60, 'jpg', 'Pictures'), (3, 6000, 'mp4', 'Movies')):
     adb('shell', 'input', 'keyevent', '4'); time.sleep(4); toca(-93, 44); time.sleep(4)
 print(adb('shell', 'dumpsys', 'package', PK, ok=True).split('versionName=')[1][:12])
 if 'FATAL EXCEPTION' in log() and PK in log().split('FATAL EXCEPTION')[1][:400]: fin('la app se cerró')
+
+# Con la versión de depuración, comprueba dentro del WebView que el filtro deforma una cara (foto de la NASA, dominio público)
+import json, websocket, skimage.data
+from PIL import Image
+im = Image.new('RGB', (200, 356), (200, 195, 195)); im.paste(Image.fromarray(skimage.data.astronaut()).crop((120, 0, 320, 300)), (0, 56))
+b = io.BytesIO(); im.resize((720, 1280)).save(b, 'JPEG'); cara = base64.b64encode(b.getvalue()).decode()
+adb('uninstall', PK); print(adb('install', '-r', sys.argv[2]))
+for p in ('CAMERA', 'RECORD_AUDIO'): adb('shell', 'pm', 'grant', PK, 'android.permission.' + p)
+adb('logcat', '-c', ok=True); adb('shell', 'am', 'start', '-W', '-n', PK + '/.MainActivity')
+espera(lambda: 'RAMIRO_LISTO' in log(), 150, 'la versión de depuración no arranca')
+import urllib.request
+adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + adb('shell', 'pidof', PK).strip())
+ws = websocket.create_connection(json.load(urllib.request.urlopen('http://localhost:9222/json'))[0]['webSocketDebuggerUrl'], suppress_origin=True, timeout=150)
+def js(c):
+    ws.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': c, 'awaitPromise': True, 'returnByValue': True}}))
+    while True:
+        r = json.loads(ws.recv())
+        if r.get('id') == 1:
+            if 'exceptionDetails' in r['result']: fin(str(r['result']['exceptionDetails'])[:600])
+            return r['result']['result'].get('value')
+r = js("(async()=>{const b=await(await fetch('data:image/jpeg;base64," + cara + "')).blob();photo=await createImageBitmap(b);L=null;for(let i=0;i<80&&!L;i++)await new Promise(r=>setTimeout(r,500));if(!L)return null;await new Promise(r=>setTimeout(r,1500));return view.toDataURL('image/jpeg',.7)})()")
+if not r: fin('no detecta la cara')
+Image.open(io.BytesIO(base64.b64decode(r.split(',')[1]))).save('capturas/4-cara.png'); ver('4-cara')
 open('capturas/logcat.txt', 'w').write(log()); print('TODO BIEN')
