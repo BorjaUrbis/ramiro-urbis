@@ -80,10 +80,10 @@ async function startRec(){
   catch(e){console.log('RAMIRO_ERROR grabar '+e.name+' '+e.message);rec=null;endRec();notice('No se pudo grabar')}finally{starting=false}
 }
 function endRec(){$('shot').classList.remove('rec');mic?.getTracks().forEach(t=>t.stop());mic=null;cv?.getTracks().forEach(t=>t.stop());cv=null}
-$('shot').onpointerdown=e=>{e.preventDefault();$('shot').setPointerCapture(e.pointerId);pressed=true;hold=setTimeout(()=>{hold=null;startRec()},350)};
+$('shot').onpointerdown=e=>{e.preventDefault();$('shot').setPointerCapture(e.pointerId);pressed=true;console.log('RAMIRO_PULSA');hold=setTimeout(()=>{hold=null;startRec()},350)};
 $('shot').onpointerup=$('shot').onpointercancel=e=>{if(!pressed)return;pressed=false;console.log('RAMIRO_SUELTA '+e.type);if(hold){clearTimeout(hold);hold=null;view.toBlob(b=>show(b,'jpg'),'image/jpeg',.94)}else if(rec)rec.stop()};
 $('shot').oncontextmenu=e=>e.preventDefault();
-$('back').onclick=()=>{$('result').hidden=true;$('media').replaceChildren();URL.revokeObjectURL(url)};
+$('back').onclick=()=>{console.log('RAMIRO_CAMARA');$('result').hidden=true;$('media').replaceChildren();URL.revokeObjectURL(url)};
 $('share').onclick=async()=>{
   if(window.Android){const b=$('share');b.disabled=true;try{                // app Android: guarda en la galería y abre el menú de compartir
     const u=new Uint8Array(await out.arrayBuffer());let ok=Android.begin(out.name,out.type);

@@ -32,13 +32,20 @@ adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confi
 W, H = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1]); K = int(re.findall(r'\d+', adb('shell', 'wm', 'density'))[-1]) / 160
 espera(lambda: re.search(r'RAMIRO_LISTO.*', log()), 150, 'la cámara o el detector no arrancan')
 print(re.search(r'RAMIRO_LISTO[^"]*', log()).group()); time.sleep(5); foto('1-camara'); ver('1-camara')
-for n, ms, ext, car in ((2, 60, 'jpg', 'Pictures'), (3, 8000, 'mp4', 'Movies')):
+def captura(n, ms, ext, car):
     toca(0, 63, ms)
-    print(espera(lambda: re.search(r'RAMIRO_RESULTADO (%s|webm)[^"]*' % ext, log()), 40, f'no sale el resultado ({ext})').group())
+    print(espera(lambda: re.search(r'RAMIRO_RESULTADO (%s|webm)[^"]*' % ext, log()), 60, f'no sale el resultado ({ext})').group())
     time.sleep(3); foto(f'{n}-{ext}'); ver(f'{n}-{ext}'); toca(56, 44)
     f = espera(lambda: re.search(r'\d+ \S+ \S+ ramiro-\S+', adb('shell', 'ls', '-l', f'/sdcard/{car}/Ramiro', ok=True)), 40, f'no se guardó ({ext})')
     print('guardado:', f.group()); time.sleep(5); foto(f'{n}-{ext}-compartir'); ver(f'{n}-{ext}-compartir')
-    adb('shell', 'input', 'keyevent', '4'); time.sleep(4); toca(-93, 44); time.sleep(4)
+    # El emulador va muy lento: no se pulsa nada más hasta que la app confirma que ha vuelto a la cámara
+    adb('shell', 'input', 'keyevent', '4'); time.sleep(4); antes = log().count('RAMIRO_CAMARA'); toca(-93, 44)
+    espera(lambda: log().count('RAMIRO_CAMARA') > antes, 40, 'no vuelve a la cámara'); time.sleep(3)
+# Si falla el vídeo, se sigue con la prueba de la cara para tener los dos resultados; al final se da por fallida igualmente
+fallos = []
+captura(2, 60, 'jpg', 'Pictures')
+try: captura(3, 15000, 'mp4', 'Movies')
+except SystemExit as e: fallos.append(str(e))
 print(adb('shell', 'dumpsys', 'package', PK, ok=True).split('versionName=')[1][:12])
 if 'FATAL EXCEPTION' in log() and PK in log().split('FATAL EXCEPTION')[1][:400]: fin('la app se cerró')
 
@@ -64,4 +71,4 @@ def js(c):
 r = js("(async()=>{const b=await(await fetch('data:image/jpeg;base64," + cara + "')).blob();photo=await createImageBitmap(b);L=null;for(let i=0;i<80&&!L;i++)await new Promise(r=>setTimeout(r,500));if(!L)return null;await new Promise(r=>setTimeout(r,1500));return view.toDataURL('image/jpeg',.7)})()")
 if not r: fin('no detecta la cara')
 Image.open(io.BytesIO(base64.b64decode(r.split(',')[1]))).save('capturas/4-cara.png'); ver('4-cara')
-open('capturas/logcat.txt', 'w').write(log()); print('TODO BIEN')
+open('capturas/logcat.txt', 'w').write(log()); sys.exit('; '.join(fallos)) if fallos else print('TODO BIEN')
